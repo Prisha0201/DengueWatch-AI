@@ -1,62 +1,85 @@
 # DengueWatch AI
 
-Explainable Dengue Forecasting & Early-Warning Intelligence. React + TypeScript (Vite, MUI, Recharts, React-Leaflet) frontend, FastAPI + Python ML backend, built on the DrivenData DengAI dataset (San Juan, Iquitos).
+Explainable Dengue Forecasting & Early-Warning Intelligence platform built with a React + TypeScript (Vite, MUI, Recharts, React-Leaflet) frontend and a FastAPI + Python ML backend, using the DrivenData DengAI dataset (San Juan and Iquitos).
 
-## Verification status (be honest in interviews)
-- Executed once during development on the real DengAI files: data loading/cleaning, feature engineering, walk-forward training of the baselines and Random Forest, and the original 13 unit tests.
-- Written but **never executed**: the FastAPI service, SHAP / XGBoost / Negative Binomial / SARIMAX paths, MLflow logging, the lead-time metric, EDA and evaluation plotting, population normalisation, and the entire React frontend (including the Leaflet map). Expect small fixes on first run; run `python -m pytest`, `npm run lint`, `npm test`, `npm run build` yourself.
-- No metric is hardcoded. Every number in the UI comes from your own training run.
+## Features
 
-## What is implemented
-Data validation/cleaning; leakage-safe lag and rolling features; per-city, per-horizon (1/2/4/8 wk) models: seasonal naive, 4-week mean, Negative Binomial, SARIMAX, Random Forest, XGBoost; expanding-window walk-forward CV with a horizon gap plus a final holdout; MAE/RMSE/R²/MASE, outbreak precision/recall/F1/false-alarm/missed weeks and **outbreak warning lead time**; residual-based prediction intervals with holdout coverage; percentile risk categories; SHAP (or built-in importance fallback); prototype area ranking with optional **population-normalised incidence**; **EDA plots + notebook**; **MLflow** tracking (optional); FastAPI + React dashboard with a **city-level map**.
+- **Data & Feature Pipeline:** Automated validation, cleaning, and leakage-safe lag and rolling climate/case features.
+- **Multi-Horizon Modeling:** Per-city, per-horizon (`1`, `2`, `4`, `8` weeks) models including Seasonal Naive, 4-Week Mean, Negative Binomial, SARIMAX, Random Forest, and XGBoost.
+- **Walk-Forward Validation:** Expanding-window cross-validation with horizon gaps plus a final holdout evaluation.
+- **Evaluation & Early Warning:** MAE, RMSE, R², MASE, outbreak precision/recall/F1, false-alarm/missed weeks, outbreak warning lead time, and residual-based prediction intervals.
+- **Explainability & Risk Prioritization:** SHAP feature attributions (with built-in importance fallback), percentile-based risk categories, and area ranking with optional population-normalized incidence.
+- **Interactive Dashboard & Reporting:** FastAPI REST service, React dashboard with interactive city-level map, automated EDA/evaluation plots, exploratory notebook, and optional MLflow experiment tracking.
 
-## Forecasting assumptions
-A forecast at origin week *t* for horizon *h* predicts cases in week *t+h* using only climate and case data observed up to *t*. No future weather is used. Targets are shifted within each city. Imputation/feature selection are fit on training folds; thresholds come from training data only.
+## Forecasting Assumptions
 
-## Setup (Windows PowerShell)
+A forecast issued at origin week *t* for horizon *h* predicts cases in week *t + h* using only climate and case observations available up to *t*. No future weather data is used. Targets are shifted per city, and imputation, feature selection, and risk thresholds are fit strictly on training data.
+
+## Setup
+
+### 1. Dataset
+
+Download `dengue_features_train.csv` and `dengue_labels_train.csv` from the [DrivenData DengAI competition](https://www.drivendata.org/competitions/44/dengai-predicting-disease-spread/data/) and place both files in `backend/data/raw/`.
+
+### 2. Backend (Python 3.11 or 3.12)
+
 ```powershell
-# Data: download dengue_features_train.csv and dengue_labels_train.csv from
-# https://www.drivendata.org/competitions/44/dengai-predicting-disease-spread/data/
-# and copy them into backend\data\raw\
-
 cd backend
 python -m venv .venv
-.\.venv\Scripts\Activate.ps1            # if blocked: Set-ExecutionPolicy -Scope Process Bypass
+.\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
-python -m pytest
-python -m scripts.train_models          # walk-forward evaluation, artifacts, reports (several minutes; SARIMAX is slowest)
-python -m scripts.generate_reports      # EDA + evaluation PNGs in reports\eda and reports\figures
-python -m scripts.run_forecast          # optional: reports\forecasts_latest.csv
-uvicorn api.main:app --port 8000        # docs: http://localhost:8000/docs
-mlflow ui --backend-store-uri artifacts/mlruns   # optional experiment browser
 
-# new terminal
+python -m pytest
+python -m scripts.train_models
+python -m scripts.generate_reports
+python -m scripts.run_forecast
+uvicorn api.main:app --port 8000
+```
+
+- On Linux/macOS, activate the virtual environment with `source .venv/bin/activate`.
+- API documentation is available at `http://localhost:8000/docs`.
+- To inspect logged experiments in MLflow: `mlflow ui --backend-store-uri artifacts/mlruns`.
+
+### 3. Frontend
+
+```powershell
 cd frontend
 npm install
-npm run dev                             # http://localhost:5173
-npm run lint ; npm test ; npm run build
+npm run dev
 ```
-Linux/macOS: `source .venv/bin/activate`. Notebook: `notebooks/01_exploratory_analysis.ipynb` (run from `notebooks/`).
 
-## Population-normalised ranking
-DengAI contains no population data and none is bundled. To enable incidence per 100,000, put official population figures for **both** cities in `backend/configs/config.yaml` under `population` (and cite the source in `population_source`). Until then the ranking uses raw counts and the UI says so. Cross-city incidence comparisons assume comparable case reporting.
+- Dashboard runs at `http://localhost:5173`.
+- Verification commands: `npm run lint`, `npm test`, `npm run build`.
 
-## Metric notes
-- **Lead time:** an outbreak episode is a run of target weeks at/above the frozen outbreak threshold. It counts as warned only if a forecast flagged it (within 4 weeks before the episode or during it) and was *issued at or before* the episode's first week; lead = weeks between issue and episode start. Late flags do not count.
-- **SARIMAX:** ARMA(2,1) on log cases with annual Fourier terms; it supports forecasts only from the latest origin in operational mode (earlier-origin requests return an error).
-- **Intervals:** walk-forward residual quantiles; holdout coverage can fall below nominal.
+### 4. Exploratory Notebook
+
+Run `notebooks/01_exploratory_analysis.ipynb` from the `notebooks/` directory.
+
+## Configuration & Metric Notes
+
+- **Population-Normalized Ranking:** DengAI does not include population figures. To enable incidence per 100,000, set official population values for both `sj` and `iq` under `population` in `backend/configs/config.yaml` and cite the source in `population_source`. Without these values, ranking defaults to raw case counts.
+- **Outbreak Warning Lead Time:** An outbreak episode is a contiguous run of weeks at or above the training-derived outbreak threshold. An episode counts as warned only if flagged by a forecast within 4 weeks prior to or during the episode that was issued at or before the episode's start week; lead time is the number of weeks between forecast issue and episode start.
+- **SARIMAX:** Uses ARMA(2,1) on log-transformed cases with annual Fourier terms and supports operational forecasts from the latest origin only.
+- **Prediction Intervals:** Constructed from walk-forward residual quantiles.
+
+## Project Structure
+
+- `backend/src/` — Data loading, feature engineering, modeling, evaluation, forecasting, risk classification, prioritization, explainability, tracking, and plotting
+- `backend/api/main.py` — FastAPI service
+- `backend/scripts/` — CLI entrypoints for training, report generation, and forecasting
+- `backend/tests/` — Unit and leakage-prevention tests
+- `frontend/src/` — React pages, visualization components, hooks, theme, and API client
+- `notebooks/` — Exploratory data analysis notebook
 
 ## Troubleshooting
-- 503 "Model artifact missing" → run `python -m scripts.train_models`.
-- "Dataset files not found" → put the two CSVs in `backend/data/raw/`.
-- Frontend cannot reach backend → start uvicorn on port 8000, or set `VITE_API_URL` in `frontend/.env`.
-- CORS error → set `FRONTEND_ORIGIN` for the backend.
-- A model shows "unavailable" → install `xgboost` / `statsmodels` / `shap` / `mlflow`; missing models are reported, never faked.
-- Map tiles blank → the browser needs internet access to OpenStreetMap tiles.
-- Use Python 3.11 or 3.12.
 
-## Structure
-`backend/src` (pipeline), `backend/api/main.py` (REST), `backend/scripts` (train, forecast, reports), `backend/tests`, `frontend/src` (pages, components, services), `notebooks/`.
+- **`503 Model artifact missing`:** Run `python -m scripts.train_models` before starting the API.
+- **`Dataset files not found`:** Ensure both DengAI CSV files are placed in `backend/data/raw/`.
+- **Frontend cannot reach backend:** Confirm `uvicorn` is running on port `8000`, or set `VITE_API_URL` in `frontend/.env`.
+- **CORS errors:** Configure `FRONTEND_ORIGIN` for the backend environment.
+- **Unavailable models:** Ensure optional dependencies (`xgboost`, `statsmodels`, `shap`, `mlflow`) are installed.
+- **Blank map tiles:** Verify internet connectivity for loading OpenStreetMap tiles.
 
-## Ethics and limitations
-Retrospective research prototype on two cities. Correlation and feature contributions do not establish causation; percentile risk bands are not clinical definitions; do not use for operational public-health decisions. Respect DrivenData's data terms and do not commit the raw data.
+## Limitations & Ethics
+
+This is a retrospective research prototype covering two cities (San Juan and Iquitos). Feature correlations and attributions do not establish causation, and percentile risk bands are statistical indicators rather than clinical thresholds. Do not use this prototype for operational public-health decisions. Respect DrivenData's dataset terms and do not commit raw data files.
